@@ -35,6 +35,8 @@ export interface PayrollSettingsDoc {
   cutoff_days: number[];
   currency: string;
   working_days_per_month: number;
+  /** When true, pay is prorated by paid attendance days. */
+  prorate_by_attendance: boolean;
   components: SalaryComponentDef[];
   statutory: Record<string, StatutoryRule>;
   created_by: string;

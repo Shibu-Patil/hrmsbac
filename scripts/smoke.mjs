@@ -241,6 +241,7 @@ async function main() {
       cutoffDays: [1, 20],
       currency: 'USD',
       workingDaysPerMonth: 22,
+      prorateByAttendance: false,
       components: [
         { code: 'basic', label: 'Basic', type: 'EARNING', calculation: 'FIXED', value: 1000 },
         { code: 'hra', label: 'HRA', type: 'EARNING', calculation: 'PERCENTAGE', value: 10, base: 'basic' },
@@ -278,7 +279,45 @@ async function main() {
   check('one-day move appears in company-day split', payroll.rows[0].companyDays[secondCompany.company.id] === 1);
   check('dominant company settings applied', payroll.rows[0].settingsSource === 'COMPANY');
 
-  console.log('\n10. Forgot / reset password');
+  console.log('\n10. Attendance-based proration');
+  for (const day of ['2026-11-02', '2026-11-03', '2026-11-04']) {
+    await call('/organizations/current/attendance', {
+      method: 'POST',
+      body: { employeeId: employee.employee.id, date: day, checkIn: '09:00', checkOut: '18:00' },
+      token: orgToken,
+    });
+  }
+  await call('/organizations/current/payroll/settings', {
+    method: 'POST',
+    body: {
+      companyId: company.company.id,
+      effectiveFrom: '2026-11-02',
+      payFrequency: 'FORTNIGHTLY',
+      cutoffDays: [1, 20],
+      currency: 'INR',
+      workingDaysPerMonth: 26,
+      prorateByAttendance: true,
+      components: [{ code: 'basic', label: 'Basic', type: 'EARNING', calculation: 'FIXED', value: 20000 }],
+      statutory: { pf: { enabled: true, percentage: 12, baseComponent: 'basic', ceiling: 100 } },
+    },
+    token: orgToken,
+  });
+  await call('/organizations/current/payroll/salaries', {
+    method: 'POST',
+    body: { employeeId: employee.employee.id, amounts: { basic: 20000 }, effectiveFrom: '2026-11-02', currency: 'INR' },
+    token: orgToken,
+  });
+  const prorated = await call('/organizations/current/payroll/preview', {
+    method: 'POST',
+    body: { companyId: company.company.id, periodStart, periodEnd },
+    token: orgToken,
+  });
+  check('paid days counted from attendance', prorated.rows[0].paidDays === 4);
+  check('salary prorated by attendance', prorated.rows[0].grossEarnings === 3076.92);
+  check('statutory computed on prorated base', prorated.rows[0].totalDeductions === 100);
+  check('net pay follows proration', prorated.rows[0].netPay === 2976.92);
+
+  console.log('\n11. Forgot / reset password');
   const forgot = await call('/auth/forgot-password', {
     method: 'POST',
     body: { email: adminEmail, organizationCode: registered.organization.code },
@@ -296,7 +335,7 @@ async function main() {
   });
   check('login with new password succeeds', Boolean(relogin.accessToken));
 
-  console.log('\n11. Audit trail');
+  console.log('\n12. Audit trail');
   const audit = await call('/organizations/current/audit', { token: relogin.accessToken });
   check('configuration and employee actions audited', audit.entries.some((e) => e.action === 'CONFIGURATION_OVERRIDDEN'));
   check('attendance approval audited', audit.entries.some((e) => e.action === 'ATTENDANCE_CORRECTION_APPROVED'));

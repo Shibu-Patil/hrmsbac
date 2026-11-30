@@ -288,6 +288,7 @@ organizationsRouter.get(
         cutoffDays: settings.cutoff_days,
         currency: settings.currency,
         workingDaysPerMonth: settings.working_days_per_month,
+        prorateByAttendance: settings.prorate_by_attendance,
         components: settings.components,
         statutory: settings.statutory,
       },
@@ -307,6 +308,7 @@ organizationsRouter.post(
         cutoffDays: z.array(z.number().int().min(1).max(31)).optional(),
         currency: z.string().trim().min(3).max(5).optional(),
         workingDaysPerMonth: z.number().int().min(1).max(31).optional(),
+        prorateByAttendance: z.boolean().optional(),
         components: z.array(z.object({
           code: z.string().trim().min(1).max(40),
           label: z.string().trim().min(1).max(120),

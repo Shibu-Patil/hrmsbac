@@ -6,7 +6,7 @@ import type { EmployeeSalaryDoc, PayFrequency, PayrollSettingsDoc, SalaryCompone
 
 type SettingsView = Pick<
   PayrollSettingsDoc,
-  'pay_frequency' | 'cutoff_days' | 'currency' | 'working_days_per_month' | 'components' | 'statutory'
+  'pay_frequency' | 'cutoff_days' | 'currency' | 'working_days_per_month' | 'prorate_by_attendance' | 'components' | 'statutory'
 >;
 
 const DEFAULT_SETTINGS: SettingsView = {
@@ -14,6 +14,7 @@ const DEFAULT_SETTINGS: SettingsView = {
   cutoff_days: [],
   currency: 'INR',
   working_days_per_month: 26,
+  prorate_by_attendance: true,
   components: [
     { code: 'basic', label: 'Basic', type: 'EARNING', calculation: 'FIXED', value: 0 },
     { code: 'hra', label: 'House Rent Allowance', type: 'EARNING', calculation: 'PERCENTAGE', value: 20, base: 'basic' },
@@ -42,6 +43,7 @@ export interface PayrollSettingsInput {
   cutoffDays?: number[];
   currency?: string;
   workingDaysPerMonth?: number;
+  prorateByAttendance?: boolean;
   components?: SalaryComponentDef[];
   statutory?: Record<string, StatutoryRule>;
 }
@@ -56,14 +58,24 @@ export async function getPayrollSettings(
     { organization_id: organizationId, company_id: companyId, effective_from: { $lte: date } },
     { sort: { effective_from: -1 } },
   );
-  if (own) return { settings: own, source: companyId ? 'COMPANY' : 'ORGANIZATION' };
+  if (own) {
+    return {
+      settings: { ...own, prorate_by_attendance: own.prorate_by_attendance ?? true },
+      source: companyId ? 'COMPANY' : 'ORGANIZATION',
+    };
+  }
   if (companyId) {
     const inherited = await findOne<PayrollSettingsDoc>(
       'payroll_settings',
       { organization_id: organizationId, company_id: null, effective_from: { $lte: date } },
       { sort: { effective_from: -1 } },
     );
-    if (inherited) return { settings: inherited, source: 'ORGANIZATION' };
+    if (inherited) {
+      return {
+        settings: { ...inherited, prorate_by_attendance: inherited.prorate_by_attendance ?? true },
+        source: 'ORGANIZATION',
+      };
+    }
   }
   return { settings: DEFAULT_SETTINGS, source: 'GLOBAL' };
 }
@@ -82,6 +94,7 @@ export async function listPayrollSettings(organizationId: string) {
     cutoffDays: row.cutoff_days,
     currency: row.currency,
     workingDaysPerMonth: row.working_days_per_month,
+    prorateByAttendance: row.prorate_by_attendance ?? true,
     components: row.components,
     statutory: row.statutory,
     createdAt: row.created_at,
@@ -134,6 +147,7 @@ export async function upsertPayrollSettings(
     cutoff_days: input.cutoffDays ?? DEFAULT_SETTINGS.cutoff_days,
     currency: input.currency ?? DEFAULT_SETTINGS.currency,
     working_days_per_month: input.workingDaysPerMonth ?? DEFAULT_SETTINGS.working_days_per_month,
+    prorate_by_attendance: input.prorateByAttendance ?? true,
     components: input.components ?? DEFAULT_SETTINGS.components,
     statutory: input.statutory ?? DEFAULT_SETTINGS.statutory,
     created_by: actorId,
@@ -311,11 +325,27 @@ export async function previewPayroll(organizationId: string, query: PreviewQuery
       $or: [{ effective_to: null }, { effective_to: { $gte: period.start } }],
     }, { sort: { effective_from: -1 } });
 
+    const attendance = await findMany<{ status: string }>('attendance_records', {
+      organization_id: organizationId,
+      employee_id: employee._id,
+      record_date: { $gte: period.start, $lte: period.end },
+    });
+    const paidDays = attendance.reduce((sum, record) => {
+      if (record.status === 'PRESENT') return sum + 1;
+      if (record.status === 'HALF_DAY') return sum + 0.5;
+      return sum;
+    }, 0);
+    const prorationFactor = settings.prorate_by_attendance
+      ? paidDays / Math.max(settings.working_days_per_month, 1)
+      : 1;
+
     const amounts = salary?.amounts ?? {};
     const variables: Record<string, number> = {
       ...amounts,
       daysInPeriod: Object.values(companyDays).reduce((sum, value) => sum + value, 0),
       workingDays: settings.working_days_per_month,
+      paidDays,
+      prorationFactor,
     };
     const earnings: Array<{ code: string; label: string; amount: number; calculation: string }> = [];
     const deductions: Array<{ code: string; label: string; amount: number; calculation: string }> = [];
@@ -330,7 +360,7 @@ export async function previewPayroll(organizationId: string, query: PreviewQuery
       else if (component.calculation === 'FIXED') amount = Number(component.value);
       else if (component.calculation === 'PERCENTAGE') amount = (variables[component.base ?? 'basic'] ?? 0) * (Number(component.value) / 100);
       else amount = evaluateFormula(String(component.value), variables);
-      amount = Math.round(amount * 100) / 100;
+      amount = Math.round(amount * prorationFactor * 100) / 100;
       variables[component.code] = amount;
       const entry = { code: component.code, label: component.label, amount, calculation: explicit !== undefined ? 'SALARY' : component.calculation };
       if (component.type === 'EARNING') earnings.push(entry);
@@ -361,6 +391,9 @@ export async function previewPayroll(organizationId: string, query: PreviewQuery
       employeeCode: employee.employee_code,
       companyId: dominantCompany,
       companyDays,
+      paidDays,
+      prorationFactor: Math.round(prorationFactor * 10000) / 10000,
+      attendanceRecords: attendance.length,
       currency: salary?.currency ?? settings.currency,
       earnings,
       deductions,

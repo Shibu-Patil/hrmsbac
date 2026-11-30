@@ -81,8 +81,10 @@ async function main() {
   const orgInvites = inviteLogs.emails.filter(
     (mail) => mail.template === 'admin-invite' && mail.metadata?.organizationId === registered.organization.id,
   );
-  check('invite email goes only to the typed administrator work email',
-    orgInvites.length === 1 && orgInvites[0].to === adminEmail);
+  check('invite email goes to both administrator and organization emails',
+    orgInvites.length === 2
+      && orgInvites.some((mail) => mail.to === adminEmail)
+      && orgInvites.some((mail) => mail.to === registered.organization.email));
 
   const inviteToken = new URL(approval.previewLink).searchParams.get('token');
 

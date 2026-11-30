@@ -1,0 +1,38 @@
+{
+  "name": "hrms-backend",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch src/server.ts",
+    "build": "tsc -p tsconfig.json",
+    "start": "node dist/server.js",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "bootstrap": "tsx src/scripts/bootstrap-super-admin.ts",
+    "db:indexes": "tsx src/scripts/ensure-indexes.ts",
+    "tokens:cleanup": "tsx src/scripts/cleanup-tokens.ts",
+    "gmail:authorize": "tsx src/scripts/gmail-authorize.ts",
+    "test": "node scripts/smoke.mjs",
+    "test:email": "node scripts/test-email.mjs",
+    "emails:preview": "node scripts/preview-emails.mjs"
+  },
+  "dependencies": {
+    "compression": "^1.8.2",
+    "cors": "^2.8.5",
+    "dotenv": "^16.5.0",
+    "express": "^4.21.2",
+    "helmet": "^8.3.0",
+    "mongodb": "^7.9.1",
+    "nodemailer": "^6.10.1",
+    "zod": "^3.24.2"
+  },
+  "devDependencies": {
+    "@types/compression": "^1.8.1",
+    "@types/cors": "^2.8.17",
+    "@types/express": "^4.17.21",
+    "@types/node": "^24.0.0",
+    "@types/nodemailer": "^8.0.2",
+    "tsx": "^4.19.4",
+    "typescript": "^5.8.3"
+  }
+}

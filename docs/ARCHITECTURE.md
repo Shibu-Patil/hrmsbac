@@ -46,6 +46,8 @@ Modules expose service functions; routes only validate input, resolve tenant con
 ## Company assignments and payroll customization
 
 - `employee_company_assignments` holds effective-dated company ownership. A one-day move is simply `effective_from == effective_to`. Overlapping ranges are closed automatically, and attendance records resolve the owning company **for the recorded date**, not the employee's current company.
+- Temporary (end-dated) assignments never change the employee's home company, so a one-day move automatically reverts to the original company the next day. Existing attendance records inside the affected range are re-attributed and the change is audited.
+- `GET /organizations/current/employees/:id/company?date=YYYY-MM-DD` answers "which company is this employee working for on this date?" and is used by the UI preview — no need to re-enter an assignment every day.
 - Payroll settings (`payroll_settings`) are versioned and scoped to the organization or a company, with effective dates. They define pay frequency (monthly/fortnightly/weekly/custom), cutoff days (e.g. `1,20`), currency, working days, salary components and statutory rules.
 - Salary components support `FIXED`, `PERCENTAGE` (of any component) and `FORMULA`. Formulas are parsed by a small arithmetic evaluator (`+ - * /`, parentheses, component variables) — never `eval`/JavaScript. Every formula is validated when settings are saved.
 - Statutory rules are data, not code: percentage + base component + ceiling, or tax slabs. Employee salary amounts are effective-dated and override template defaults.

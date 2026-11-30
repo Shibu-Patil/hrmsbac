@@ -39,6 +39,7 @@ import {
   requestCorrection,
 } from '../attendance/attendance.service.js';
 import {
+  companyOnDate,
   createAssignment,
   listAssignments,
 } from '../employees/assignments.service.js';
@@ -224,6 +225,14 @@ organizationsRouter.post(
 // ---------------------------------------------------------------------------
 // Effective-dated company assignments (including one-day moves)
 // ---------------------------------------------------------------------------
+organizationsRouter.get(
+  '/current/employees/:id/company',
+  asyncHandler(async (req, res) => {
+    const date = typeof req.query.date === 'string' ? req.query.date : nowIso().slice(0, 10);
+    ok(res, await companyOnDate(orgId(req), req.params.id, date));
+  }),
+);
+
 organizationsRouter.get(
   '/current/employees/:id/assignments',
   asyncHandler(async (req, res) => {

@@ -48,7 +48,7 @@ async function main() {
     method: 'POST',
     body: {
       email: process.env.SUPER_ADMIN_EMAIL ?? 'superadmin@hrms.local',
-      password: process.env.SUPER_ADMIN_PASSWORD ?? 'ChangeMe@12345',
+      password: process.env.SUPER_ADMIN_PASSWORD ?? 'Shubham@1',
     },
   });
   check('super admin token issued', Boolean(admin.accessToken));
@@ -210,6 +210,11 @@ async function main() {
   check('one-day company assignment created', assignment.assignment.effectiveFrom === moveDate && assignment.assignment.effectiveTo === moveDate);
   const assignments = await call(`/organizations/current/employees/${employee.employee.id}/assignments`, { token: orgToken });
   check('assignment history is listed', assignments.assignments.some((item) => item.reason === 'One-day project support'));
+
+  const onMoveDate = await call(`/organizations/current/employees/${employee.employee.id}/company?date=${moveDate}`, { token: orgToken });
+  check('company resolves to override on the move date', onMoveDate.companyId === secondCompany.company.id);
+  const afterMove = await call(`/organizations/current/employees/${employee.employee.id}/company?date=2026-11-16`, { token: orgToken });
+  check('one-day move reverts to home company afterwards', afterMove.companyId === company.company.id && afterMove.homeCompanyId === company.company.id);
 
   const movedAttendance = await call('/organizations/current/attendance', {
     method: 'POST',

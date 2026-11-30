@@ -1,5 +1,5 @@
 import { BadRequestError, NotFoundError } from '../../common/errors.js';
-import { findMany, findOne, insertOne, nowIso, updateOne, uuid } from '../database/database.js';
+import { findMany, findOne, insertOne, nowIso, updateMany, updateOne, uuid } from '../database/database.js';
 import { recordAudit } from '../audit/audit.service.js';
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -52,6 +52,26 @@ export async function companyForDate(organizationId: string, employeeId: string,
   return employee?.company_id ?? null;
 }
 
+/** Answers: which company owns this employee's work on a specific date? */
+export async function companyOnDate(organizationId: string, employeeId: string, date: string) {
+  validateDate(date);
+  const companyId = await companyForDate(organizationId, employeeId, date);
+  const company = companyId
+    ? await findOne<{ name: string }>('companies', { _id: companyId, organization_id: organizationId })
+    : undefined;
+  const employee = await findOne<{ company_id: string | null }>('employees', {
+    _id: employeeId,
+    organization_id: organizationId,
+  });
+  return {
+    employeeId,
+    date,
+    companyId,
+    companyName: company?.name ?? (companyId ? 'Direct assignment' : 'Organization (direct)'),
+    homeCompanyId: employee?.company_id ?? null,
+  };
+}
+
 export async function createAssignment(
   organizationId: string,
   employeeId: string,
@@ -100,13 +120,21 @@ export async function createAssignment(
     created_at: nowIso(),
   });
 
-  // Keep the employee's "current" company in sync with the effective assignment.
+  // Only an ongoing assignment changes the employee's "home" company.
+  // A one-day/temporary override must not become the fallback after it ends.
   const today = nowIso().slice(0, 10);
-  if (input.effectiveFrom <= today && (!input.effectiveTo || input.effectiveTo >= today)) {
+  if (!input.effectiveTo && input.effectiveFrom <= today) {
     await updateOne('employees', { _id: employeeId, organization_id: organizationId }, {
       $set: { company_id: input.companyId, updated_at: nowIso() },
     });
   }
+
+  // Keep attendance already recorded in the affected range consistent.
+  await updateMany('attendance_records', {
+    organization_id: organizationId,
+    employee_id: employeeId,
+    record_date: { $gte: input.effectiveFrom, $lte: input.effectiveTo ?? '9999-12-31' },
+  }, { $set: { company_id: input.companyId, updated_at: nowIso() } });
 
   await recordAudit({
     organizationId,
@@ -116,7 +144,7 @@ export async function createAssignment(
     action: 'EMPLOYEE_COMPANY_ASSIGNED',
     entityType: 'Employee',
     entityId: employeeId,
-    newValues: { companyId: input.companyId, effectiveFrom: input.effectiveFrom, effectiveTo: input.effectiveTo, reason: input.reason },
+    newValues: { companyId: input.companyId, effectiveFrom: input.effectiveFrom, effectiveTo: input.effectiveTo, reason: input.reason, attendanceSynced: true },
   });
   return { id, companyId: input.companyId, effectiveFrom: input.effectiveFrom, effectiveTo: input.effectiveTo ?? null };
 }

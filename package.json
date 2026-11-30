@@ -9,6 +9,7 @@
     "start": "node dist/server.js",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "bootstrap": "tsx src/scripts/bootstrap-super-admin.ts",
+    "set-admin-password": "tsx src/scripts/bootstrap-super-admin.ts",
     "db:indexes": "tsx src/scripts/ensure-indexes.ts",
     "tokens:cleanup": "tsx src/scripts/cleanup-tokens.ts",
     "gmail:authorize": "tsx src/scripts/gmail-authorize.ts",

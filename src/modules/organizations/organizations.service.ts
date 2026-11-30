@@ -213,20 +213,8 @@ async function provisionOwner(org: OrgRow, actorId: string): Promise<string | un
     metadata,
   });
 
-  const orgEmail = normalizeEmail(org.email);
-  if (orgEmail !== user.email) {
-    await sendEmail({
-      to: orgEmail,
-      subject: mail.subject,
-      text: mail.text,
-      html: mail.html,
-      template: EMAIL_TEMPLATES.ADMIN_INVITE,
-      organizationId: org._id,
-      sensitive: true,
-      devLink: mail.link,
-      metadata,
-    });
-  }
+  // The invite goes only to the administrator work email typed at registration.
+  // The organization contact email is never used as a delivery recipient.
   return delivery.previewLink;
 }
 

@@ -77,6 +77,13 @@ async function main() {
   });
   check('organization is ACTIVE', approval.organization.status === 'ACTIVE');
   check('invite link returned in preview mode', Boolean(approval.previewLink));
+  const inviteLogs = await call('/platform/email-logs?limit=50', { token: adminToken });
+  const orgInvites = inviteLogs.emails.filter(
+    (mail) => mail.template === 'admin-invite' && mail.metadata?.organizationId === registered.organization.id,
+  );
+  check('invite email goes only to the typed administrator work email',
+    orgInvites.length === 1 && orgInvites[0].to === adminEmail);
+
   const inviteToken = new URL(approval.previewLink).searchParams.get('token');
 
   console.log('\n4. Administrator sets password from emailed link');
